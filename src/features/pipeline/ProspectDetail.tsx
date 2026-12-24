@@ -117,6 +117,8 @@ type Props = {
   onDuplicate: () => void
   /** Archives this record (or, if it's already archived, restores it). */
   onArchive: () => void
+  /** Opens this opportunity's closing document, starting one if there isn't one yet. */
+  onClosingDoc: () => void
 }
 
 export function ProspectDetail({
@@ -134,6 +136,7 @@ export function ProspectDetail({
   onNext,
   onDuplicate,
   onArchive,
+  onClosingDoc,
 }: Props) {
   const total = displayTotal(prospect)
   const stageDef = findStage(settings.stages, prospect.stage)
@@ -420,6 +423,7 @@ export function ProspectDetail({
           <ActionBtn label="Flagged" color={DANGER} active={prospect.flagged} onClick={() => onChange({ flagged: !prospect.flagged })} />
           {onNext && <ActionBtn label="Next" color={FG} onClick={onNext} />}
           <ActionBtn label="Duplicate" color={FG} onClick={onDuplicate} />
+          <ActionBtn label="Closing Doc" color={FG} onClick={onClosingDoc} />
           <ActionBtn label="Print" color={FG} onClick={() => window.print()} />
           {/* Every field already saves on its own commit (onChange/onCommit),
               so there's nothing left to persist here — Save is deliberately

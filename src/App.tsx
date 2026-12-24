@@ -11,6 +11,11 @@ import { ProspectDetail } from './features/pipeline/ProspectDetail'
 import { SettingsPanel } from './features/settings/SettingsPanel'
 import { ArchiveVault } from './features/pipeline/ArchiveVault'
 import { fmtMoney, uid } from './lib/dates'
+import { ClosingDocList, ClosingDocs } from './features/closing/ClosingDocs'
+import type { ClosingDoc } from './features/closing/closingTypes'
+import { blankClosingDoc, closingDocFromProspect } from './features/closing/closingTypes'
+
+type View = 'pipeline' | 'closing'
 
 /** What Search By can match against — a fixed set of fields, not a Settings
  *  vocabulary, since these describe the record's own shape rather than a
@@ -52,6 +57,16 @@ export default function App() {
   const [prospects, setProspects] = useState<Prospect[]>([])
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [loaded, setLoaded] = useState(false)
+  // Which module is showing. Kept in the address (#closing) so a reload or a
+  // bookmark lands back on the same one.
+  const [view, setViewState] = useState<View>(() => (window.location.hash === '#closing' ? 'closing' : 'pipeline'))
+  const [closingDocs, setClosingDocs] = useState<ClosingDoc[]>([])
+  const [closingId, setClosingId] = useState<string | null>(null)
+
+  function setView(next: View) {
+    setViewState(next)
+    window.history.replaceState(null, '', next === 'closing' ? '#closing' : window.location.pathname + window.location.search)
+  }
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [vaultOpen, setVaultOpen] = useState(false)
@@ -97,6 +112,7 @@ export default function App() {
     void (async () => {
       let p = await localRepository.loadProspects()
       const s = await localRepository.loadSettings()
+      const c = await localRepository.loadClosingDocs()
       // First time this browser has ever opened the app: seed a demo
       // household so the page shows something instead of an empty state.
       // Gated on hasSeeded, not just an empty list, so deleting everything
@@ -109,6 +125,8 @@ export default function App() {
       if (cancelled) return
       setProspects(p)
       setSettings(s)
+      setClosingDocs(c)
+      setClosingId((id) => id ?? [...c].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.id ?? null)
       setLoaded(true)
     })()
     return () => {
@@ -121,6 +139,52 @@ export default function App() {
   useEffect(() => {
     if (loaded) void localRepository.saveProspects(prospects)
   }, [prospects, loaded])
+
+  useEffect(() => {
+    if (loaded) void localRepository.saveClosingDocs(closingDocs)
+  }, [closingDocs, loaded])
+
+  const patchClosingDoc = (id: string, patch: Partial<ClosingDoc>) =>
+    setClosingDocs((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: new Date().toISOString() } : d)))
+
+  function openClosingDoc(doc: ClosingDoc) {
+    setClosingDocs((prev) => [...prev, doc])
+    setClosingId(doc.id)
+    setView('closing')
+  }
+
+  // From an opportunity's record: reopen the closing document already started
+  // for it, or start one carrying over the client, advisor and custodians.
+  function closingDocForProspect(p: Prospect) {
+    const existing = closingDocs.filter((d) => d.prospectId === p.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    setSelectedId(null)
+    if (existing) {
+      setClosingId(existing.id)
+      setView('closing')
+    } else openClosingDoc(closingDocFromProspect(p))
+  }
+
+  function duplicateClosingDoc(id: string) {
+    const d = closingDocs.find((x) => x.id === id)
+    if (!d) return
+    const fresh = blankClosingDoc()
+    // New ids throughout, so editing a row in the copy never touches the original.
+    openClosingDoc({
+      ...d,
+      id: fresh.id,
+      date: fresh.date,
+      createdAt: fresh.createdAt,
+      updatedAt: fresh.updatedAt,
+      signers: d.signers.map((s) => ({ ...s, id: uid() })),
+      otherItems: d.otherItems.map((i) => ({ ...i, id: uid() })),
+      steps: d.steps.map((s) => ({ ...s, id: uid() })),
+    })
+  }
+
+  function deleteClosingDoc(id: string) {
+    setClosingDocs((prev) => prev.filter((d) => d.id !== id))
+    setClosingId((sel) => (sel === id ? null : sel))
+  }
 
   // Deliberately not a write-through-on-load effect like prospects:
   // Settings merges in code defaults for anything a browser hasn't saved
@@ -333,7 +397,7 @@ export default function App() {
       : undefined
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: BG, fontFamily: SANS, color: FG }}>
+    <div className={view === 'closing' ? 'closing-view' : undefined} style={{ display: 'flex', minHeight: '100vh', background: BG, fontFamily: SANS, color: FG }}>
       <style>{styles}</style>
 
       <aside
@@ -352,10 +416,29 @@ export default function App() {
       >
         <div style={{ padding: '4px 4px 16px' }}>
           <div style={{ fontWeight: 700, fontSize: 15, color: FG, letterSpacing: '-0.01em' }}>Russell Wealth Group</div>
-          <div style={{ fontSize: 12, color: MUTED, marginTop: 1 }}>Pipeline</div>
+          <div style={{ fontSize: 12, color: MUTED, marginTop: 1 }}>{view === 'closing' ? 'Closing Docs' : 'Pipeline'}</div>
         </div>
 
-        <SideLabel>Summary</SideLabel>
+        <SideLabel>Views</SideLabel>
+        <div style={{ marginBottom: 14 }}>
+          <button className="side-btn" aria-current={view === 'pipeline'} onClick={() => setView('pipeline')}>
+            Pipeline
+          </button>
+          <button className="side-btn" aria-current={view === 'closing'} onClick={() => setView('closing')}>
+            Closing Docs
+          </button>
+        </div>
+
+        <SideLabel>{view === 'closing' ? 'Closing Docs' : 'Summary'}</SideLabel>
+        {view === 'closing' ? (
+          <>
+            <button className="btn-primary" style={{ marginTop: 0 }} onClick={() => openClosingDoc(blankClosingDoc())}>
+              + New Closing Doc
+            </button>
+            <ClosingDocList docs={closingDocs} selectedId={closingId} onSelect={setClosingId} />
+          </>
+        ) : (
+          <>
         <StatCard
           label="Flagged"
           value={flaggedCount}
@@ -376,9 +459,25 @@ export default function App() {
         <button className="btn-primary" onClick={addProspect}>
           + New Opportunity
         </button>
+          </>
+        )}
       </aside>
 
-      <div className="app-chrome" style={{ flex: 1, minWidth: 0, background: BG }}>
+      {view === 'closing' && (
+        <ClosingDocs
+          docs={closingDocs}
+          selectedId={closingId}
+          settings={settings}
+          prospects={prospects}
+          onCreate={() => openClosingDoc(blankClosingDoc())}
+          onPatch={patchClosingDoc}
+          onDuplicate={duplicateClosingDoc}
+          onDelete={deleteClosingDoc}
+          onAddListValue={addToSettingsList}
+        />
+      )}
+
+      <div className="app-chrome" style={{ flex: 1, minWidth: 0, background: BG, display: view === 'closing' ? 'none' : undefined }}>
         <div style={{ padding: '28px 28px 48px' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
             <div>
@@ -478,6 +577,7 @@ export default function App() {
           onNext={goToNext}
           onDuplicate={() => duplicateProspect(selected.id)}
           onArchive={() => toggleArchive(selected.id)}
+          onClosingDoc={() => closingDocForProspect(selected)}
         />
       )}
 

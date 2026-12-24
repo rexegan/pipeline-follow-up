@@ -1,6 +1,8 @@
 import type { Prospect, Settings, StageDef } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
 import { formatPhone } from './phone'
+import type { ClosingDoc } from '../features/closing/closingTypes'
+import { isClosingDoc, normalizeClosingDoc } from '../features/closing/closingTypes'
 
 /**
  * Every read and write is async so the localStorage implementation can be
@@ -12,6 +14,9 @@ export interface Repository {
   saveProspects(prospects: Prospect[]): Promise<void>
   loadSettings(): Promise<Settings>
   saveSettings(settings: Settings): Promise<void>
+  /** Closing documents. Bank account and routing numbers are never part of these. */
+  loadClosingDocs(): Promise<ClosingDoc[]>
+  saveClosingDocs(docs: ClosingDoc[]): Promise<void>
   /** Whether this browser has ever had data written to it — gates the
    *  one-time demo seed so deleting everything later doesn't bring it back. */
   hasSeeded(): Promise<boolean>
@@ -21,6 +26,7 @@ export interface Repository {
 const PROSPECTS_KEY = 'pipeline-follow-up:prospects:v1'
 const SETTINGS_KEY = 'pipeline-follow-up:settings:v1'
 const SEEDED_KEY = 'pipeline-follow-up:seeded:v1'
+const CLOSING_DOCS_KEY = 'pipeline-follow-up:closing-docs:v1'
 
 /**
  * Stage/source/account-type/custodian used to be fixed slug-coded enums
@@ -344,6 +350,12 @@ export const localRepository: Repository = {
   },
   async saveSettings(settings) {
     write(SETTINGS_KEY, settings)
+  },
+  async loadClosingDocs() {
+    return read(CLOSING_DOCS_KEY, isClosingDoc).map(normalizeClosingDoc)
+  },
+  async saveClosingDocs(docs) {
+    write(CLOSING_DOCS_KEY, docs)
   },
   async hasSeeded() {
     try {

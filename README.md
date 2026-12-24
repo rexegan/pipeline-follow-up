@@ -13,6 +13,24 @@ today/this-week/this-month commitments tied back to a pipeline opportunity.
 That module, its stage-change task suggestions, and its own view/tab were
 removed per feedback to keep the app scoped to Pipeline alone.)
 
+## Closing Docs
+
+A second view (sidebar **Views → Closing Docs**, or the **Closing Doc** button
+in an opportunity's footer, which carries over the client, advisor and
+custodians) — RWG's two-page closing form, "Closing Document" and "Setting Up
+Clear Expectations", as fill-in boxes and drop-downs. It follows
+`RWG_Closing_Document.docx` field for field: signers with running signature /
+initial totals, outstanding items, check payable instructions, where the
+documents and funds go, the anticipated steps, what the client may receive,
+and follow-up. **Print** prints the two pages portrait (a named `@page
+closing` in `theme.ts`, so the opportunity record keeps printing landscape).
+Code is in `src/features/closing/`; documents are saved through
+`Repository.loadClosingDocs` / `saveClosingDocs`.
+
+Bank account and ABA routing numbers can be typed so they print, but they are
+held in memory only and never saved — consistent with "no account numbers
+stored" below. The routing box runs the ABA check-digit test as you type.
+
 ## Design references
 
 The visual language — zinc palette on white, Inter, a 220px sticky sidebar,

@@ -47,7 +47,7 @@ function useDropdownPosition(open: boolean, anchorRef: RefObject<HTMLElement | n
  * with its own small label. Used so a record's fields wrap onto a fixed
  * number of lines instead of one row extending arbitrarily wide.
  */
-const BOX_INPUT: CSSProperties = {
+export const BOX_INPUT: CSSProperties = {
   width: '100%',
   height: 30,
   padding: '0 8px',
@@ -61,14 +61,18 @@ const BOX_INPUT: CSSProperties = {
   boxSizing: 'border-box',
 }
 
-function FieldShell({
+export function FieldShell({
   label,
   width,
   grow,
   hideLabel,
   centerLabel,
+  bare,
   children,
 }: {
+  /** No caption at all and no space kept for it — for a field sitting in a
+   *  table cell under a shared column heading (the Closing Docs tables). */
+  bare?: boolean
   label: string
   width?: number
   grow?: boolean
@@ -87,13 +91,13 @@ function FieldShell({
         display: 'flex',
         flexDirection: 'column',
         gap: 3,
-        minWidth: width ? Math.min(width, 100) : 100,
+        minWidth: bare ? 0 : width ? Math.min(width, 100) : 100,
         flex: grow ? '1 1 200px' : width ? `0 1 ${width}px` : '1 1 120px',
       }}
     >
-      <span style={{ fontSize: 10, fontWeight: 700, color: MUTED, textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: centerLabel ? 'center' : 'left', whiteSpace: 'pre-line', visibility: hideLabel ? 'hidden' : 'visible', height: hideLabel ? 12 : undefined, overflow: hideLabel ? 'hidden' : undefined }}>
+      {!bare && <span style={{ fontSize: 10, fontWeight: 700, color: MUTED, textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: centerLabel ? 'center' : 'left', whiteSpace: 'pre-line', visibility: hideLabel ? 'hidden' : 'visible', height: hideLabel ? 12 : undefined, overflow: hideLabel ? 'hidden' : undefined }}>
         {label}
-      </span>
+      </span>}
       {children}
     </div>
   )
@@ -107,7 +111,9 @@ export function BoxText({
   placeholder,
   width,
   grow,
+  bare,
 }: {
+  bare?: boolean
   label: string
   value: string
   onCommit: (value: string) => void
@@ -119,7 +125,7 @@ export function BoxText({
   // A unique, meaningless name: browsers key their "typed before" history on it.
   const fieldName = useId()
   return (
-    <FieldShell label={label} width={width} grow={grow}>
+    <FieldShell label={label} width={width} grow={grow} bare={bare}>
       <input
         type={type}
         name={fieldName}
@@ -180,7 +186,9 @@ export function BoxSelect<T extends string>({
   grow,
   hideLabel,
   centerLabel,
+  bare,
 }: {
+  bare?: boolean
   label: string
   value: T
   options: { value: T; label: string }[]
@@ -250,7 +258,7 @@ export function BoxSelect<T extends string>({
   }
 
   return (
-    <FieldShell label={label} width={width} grow={grow} hideLabel={hideLabel} centerLabel={centerLabel}>
+    <FieldShell label={label} width={width} grow={grow} hideLabel={hideLabel} centerLabel={centerLabel} bare={bare}>
       <div ref={ref} style={{ position: 'relative' }}>
         <button
           type="button"
@@ -511,7 +519,9 @@ export function TypeaheadSelect({
   grow,
   hideLabel,
   centerLabel,
+  bare,
 }: {
+  bare?: boolean
   label: string
   value: string
   options: { value: string; label: string }[]
@@ -546,7 +556,7 @@ export function TypeaheadSelect({
   }
 
   return (
-    <FieldShell label={label} width={width} grow={grow} hideLabel={hideLabel} centerLabel={centerLabel}>
+    <FieldShell label={label} width={width} grow={grow} hideLabel={hideLabel} centerLabel={centerLabel} bare={bare}>
       <div style={{ position: 'relative' }}>
         <input
           ref={inputRef}

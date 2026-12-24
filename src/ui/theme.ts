@@ -51,6 +51,7 @@ export const styles = `
 
   .box-input:focus { border-color: #a1a1aa !important; background: ${MUTED_BG}; }
   .combo-option:hover { background: ${MUTED_BG}; }
+  .area-cell { field-sizing: content; }
 
   .b-del {
     background: none; border: none; color: ${DANGER}; cursor: pointer;
@@ -107,5 +108,23 @@ export const styles = `
     .modal-panel { zoom: var(--print-zoom, 1); }
     .modal-scroll { overflow: visible !important; }
     .field-row { break-inside: avoid; }
+  }
+
+  /* Closing Docs prints as the two-page document itself: portrait, one
+     "paper" per page, without the list, toolbar or row add/remove buttons.
+     A named page keeps the opportunity record's landscape printing as is. */
+  @page closing { size: letter portrait; margin: 0.45in; }
+  @media print {
+    .closing-view, .closing-root { display: block !important; min-height: 0 !important; }
+    .closing-root { padding: 0 !important; }
+    .closing-paper {
+      page: closing; zoom: 0.84; border: none !important; box-shadow: none !important;
+      border-radius: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important;
+    }
+    .closing-page + .closing-page { break-before: page; }
+    .closing-section { break-inside: avoid; }
+    .closing-band { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .closing-paper .box-input::placeholder { color: transparent; }
+    .closing-paper input[type="date"][value=""] { color: transparent; }
   }
 `
