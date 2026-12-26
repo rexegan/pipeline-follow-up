@@ -5,12 +5,15 @@ import { BORDER, CARD, DANGER, FG, MUTED, MUTED_BG, NO_PASSWORD_MANAGER, PRIMARY
 import { ActionBtn, BOX_INPUT, BoxMoney, BoxSelect, BoxText, Chip, FieldRow, FieldShell, MultiSelectBox, TypeaheadSelect } from '../../ui/primitives'
 import type { ClosingDoc, ClosingSensitive } from './closingTypes'
 import {
+  ADVISOR,
   CALL_NEEDED_OPTIONS,
   DELIVERY_METHODS,
   DISTRIBUTION_BASIS_OPTIONS,
   EXPECT_TO_RECEIVE,
   FLOW_OF_FUNDS,
   ITEM_OWNERS,
+  LOCAL_BANKS,
+  PREPARED_BY,
   SIGNER_ROLES,
   SUBMITTED_TO,
   TIMEFRAMES,
@@ -309,7 +312,7 @@ function Editor({
   const aba = abaStatus(sensitive.abaRouting)
 
   // A team member typed for the first time joins the Settings list, as in Pipeline.
-  const teamCommit = (key: 'preparedBy' | 'advisor' | 'payeeVerifiedBy' | 'responsible') => (v: string) => {
+  const teamCommit = (key: 'payeeVerifiedBy' | 'responsible') => (v: string) => {
     onPatch({ [key]: v })
     onAddListValue('teamMembers', v)
   }
@@ -370,8 +373,8 @@ function Editor({
           <BoxText label="Date" type="date" width={150} value={doc.date} onCommit={(v) => onPatch({ date: v })} />
         </FieldRow>
         <FieldRow last>
-          <TypeaheadSelect label="Prepared by" grow value={doc.preparedBy} options={team} onCommit={teamCommit('preparedBy')} />
-          <TypeaheadSelect label="Advisor" grow value={doc.advisor} options={team} onCommit={teamCommit('advisor')} />
+          <TypeaheadSelect label="Prepared by" grow value={doc.preparedBy} options={opts(PREPARED_BY)} onCommit={(v) => onPatch({ preparedBy: v })} />
+          <BoxSelect label="Advisor" grow value={doc.advisor} options={[{ value: '', label: '' }, { value: ADVISOR, label: ADVISOR }]} onCommit={(v) => onPatch({ advisor: v })} />
         </FieldRow>
 
         <Section n={1} title="Signatures & initials required" hint="List every person signing or initialing the application and all supporting documents.">
@@ -417,11 +420,11 @@ function Editor({
             <Check label="Confirm ABA routing number" checked={doc.needAbaRouting} onChange={(v) => onPatch({ needAbaRouting: v })} />
           </div>
           <FieldRow>
-            <BoxText label="Bank / financial institution" grow value={doc.bankName} onCommit={(v) => onPatch({ bankName: v })} />
-            <BoxText label="Account number" width={190} value={sensitive.accountNumber} placeholder="Not saved" onCommit={(v) => onSensitive({ accountNumber: v })} />
+            <TypeaheadSelect label="Bank / financial institution" width={250} value={doc.bankName} options={opts(LOCAL_BANKS)} onCommit={(v) => onPatch({ bankName: v })} />
+            <BoxText label="Account number" grow value={sensitive.accountNumber} placeholder="Not saved" onCommit={(v) => onSensitive({ accountNumber: v })} />
             <BoxText
               label="ABA routing"
-              width={150}
+              width={210}
               value={sensitive.abaRouting}
               placeholder="Not saved"
               onCommit={(v) => onSensitive({ abaRouting: v.replace(/\D/g, '').slice(0, 9) })}

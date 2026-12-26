@@ -163,6 +163,59 @@ export const EXPECT_TO_RECEIVE = [
   'Check',
 ]
 
+/**
+ * Every FDIC-insured bank with a branch within 25 miles of Cleburne, Texas —
+ * local, regional and national — from the FDIC's branch-location data
+ * (api.fdic.gov/banks/locations, pulled 2026-12-26; distance measured from
+ * downtown Cleburne to each branch). Credit unions are not FDIC banks and are
+ * not in this list; the box still accepts any typed name.
+ */
+export const LOCAL_BANKS = [
+  'American National Bank of Texas',
+  'Austin County State Bank',
+  'Bank of America',
+  'Bank OZK',
+  'Chase',
+  'Ciera Bank',
+  'Citizens National Bank of Texas',
+  'Colonial Savings',
+  'Cowboy Bank of Texas',
+  'Fifth Third Bank',
+  'First Command Bank',
+  'First Financial Bank',
+  'First National Bank of Burleson',
+  'First National Bank of Granbury',
+  'First National Bank Texas',
+  'First United Bank',
+  'Frost Bank',
+  'Grandview Bank',
+  'Harmony Bank',
+  'Huntington National Bank',
+  'InterBank',
+  'NBT Financial Bank',
+  'Pinnacle Bank',
+  'PlainsCapital Bank',
+  'PNC Bank',
+  'Prosperity Bank',
+  'Regions Bank',
+  'Simmons Bank',
+  'Southside Bank',
+  'SouthState Bank',
+  'Susser Bank',
+  'Texas Exchange Bank',
+  'TexasBank',
+  'Wellington State Bank',
+  'Wells Fargo',
+  'Woodforest National Bank',
+  'Worthington Bank',
+]
+
+/** Who prepared the document — single names and the usual combinations. */
+export const PREPARED_BY = ['Gary', 'Rex', 'Jennifer', 'Gary and Rex', 'Gary and Jennifer', 'Gary, Rex and Jennifer']
+
+/** The Advisor box offers exactly one name, and new documents start with it. */
+export const ADVISOR = 'Rex Russell'
+
 export const ITEM_OWNERS = ['Client', 'RWG', 'Current custodian / carrier', 'Receiving custodian / carrier']
 
 const DEFAULT_STEPS = [
@@ -185,7 +238,7 @@ export function blankClosingDoc(): ClosingDoc {
     client: '',
     date: today(),
     preparedBy: '',
-    advisor: '',
+    advisor: ADVISOR,
     signers: [blankSigner(), blankSigner(), blankSigner()],
     needId: false,
     needVoidedCheck: false,
@@ -244,7 +297,6 @@ export function closingDocFromProspect(p: Prospect): ClosingDoc {
     ...doc,
     prospectId: p.id,
     client,
-    advisor: p.assignedTo,
     signers: [{ ...blankSigner(), name: client, role: 'Owner' }, blankSigner(), blankSigner()],
     currentCustodian: current,
     finalCustodian: final,
