@@ -12,8 +12,8 @@ import { SettingsPanel } from './features/settings/SettingsPanel'
 import { ArchiveVault } from './features/pipeline/ArchiveVault'
 import { fmtMoney, uid } from './lib/dates'
 import { ClosingDocList, ClosingDocs } from './features/closing/ClosingDocs'
-import type { ClosingDoc } from './features/closing/closingTypes'
-import { blankClosingDoc, closingDocFromProspect } from './features/closing/closingTypes'
+import type { ClosingDoc, ClosingLists } from './features/closing/closingTypes'
+import { EMPTY_CLOSING_LISTS, blankClosingDoc, closingDocFromProspect, learnPayee } from './features/closing/closingTypes'
 
 type View = 'pipeline' | 'closing'
 
@@ -62,6 +62,7 @@ export default function App() {
   const [view, setViewState] = useState<View>(() => (window.location.hash === '#closing' ? 'closing' : 'pipeline'))
   const [closingDocs, setClosingDocs] = useState<ClosingDoc[]>([])
   const [closingId, setClosingId] = useState<string | null>(null)
+  const [closingLists, setClosingLists] = useState<ClosingLists>(EMPTY_CLOSING_LISTS)
 
   function setView(next: View) {
     setViewState(next)
@@ -113,6 +114,7 @@ export default function App() {
       let p = await localRepository.loadProspects()
       const s = await localRepository.loadSettings()
       const c = await localRepository.loadClosingDocs()
+      const cl = await localRepository.loadClosingLists()
       // First time this browser has ever opened the app: seed a demo
       // household so the page shows something instead of an empty state.
       // Gated on hasSeeded, not just an empty list, so deleting everything
@@ -126,6 +128,7 @@ export default function App() {
       setProspects(p)
       setSettings(s)
       setClosingDocs(c)
+      setClosingLists(cl)
       setClosingId((id) => id ?? [...c].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.id ?? null)
       setLoaded(true)
     })()
@@ -143,6 +146,15 @@ export default function App() {
   useEffect(() => {
     if (loaded) void localRepository.saveClosingDocs(closingDocs)
   }, [closingDocs, loaded])
+
+  // Saved only when something new is learned (never on load), so the lists
+  // are written by an actual edit rather than by simply opening the app.
+  function rememberPayee(fundType: string, payee: string) {
+    const next = learnPayee(closingLists, fundType, payee)
+    if (next === closingLists) return
+    setClosingLists(next)
+    void localRepository.saveClosingLists(next)
+  }
 
   const patchClosingDoc = (id: string, patch: Partial<ClosingDoc>) =>
     setClosingDocs((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: new Date().toISOString() } : d)))
@@ -473,6 +485,8 @@ export default function App() {
           onPatch={patchClosingDoc}
           onDuplicate={duplicateClosingDoc}
           onDelete={deleteClosingDoc}
+          lists={closingLists}
+          onRememberPayee={rememberPayee}
           onAddListValue={addToSettingsList}
         />
       )}

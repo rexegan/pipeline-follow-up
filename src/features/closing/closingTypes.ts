@@ -34,6 +34,7 @@ export type ClosingDoc = {
   signers: ClosingSigner[]
 
   // 2. Still needed / outstanding items — a checked box means "still needed".
+  // (The four income fields below show in their own section, 3. Income.)
   needId: boolean
   needVoidedCheck: boolean
   needBankAccount: boolean
@@ -45,7 +46,9 @@ export type ClosingDoc = {
   distributionBasis: DistributionBasis
   otherItems: ClosingOtherItem[]
 
-  // 3. Check payable instructions
+  // Check payable instructions
+  /** What kind of fund the check is going into — picks which remembered payees are offered first. */
+  fundType: string
   payableTo: string
   payableMemo: string
   deliveryMethod: string
@@ -145,7 +148,7 @@ export const TIMEFRAMES = [
 ]
 
 export const DELIVERY_METHODS = [
-  'Hand to RWG at the meeting',
+  'Personal check received at meeting',
   'Mail to RWG office',
   'Mail directly to custodian / carrier',
   'Overnight delivery',
@@ -211,10 +214,61 @@ export const LOCAL_BANKS = [
 ]
 
 /** Who prepared the document — single names and the usual combinations. */
-export const PREPARED_BY = ['Gary', 'Rex', 'Jennifer', 'Gary and Rex', 'Gary and Jennifer', 'Gary, Rex and Jennifer']
+export const PREPARED_BY = ['Gary', 'Rex', 'Jennifer', 'Gary and Rex', 'Gary and Jennifer', 'Rex and Gary', 'Rex and Jennifer', 'Gary, Rex and Jennifer']
 
 /** The Advisor box offers exactly one name, and new documents start with it. */
 export const ADVISOR = 'Rex Russell'
+
+/** The Fund drop-down's starting choices; a new one typed in is remembered. */
+export const FUND_TYPES = [
+  'Alternative investment',
+  'Annuity',
+  'Brokerage account',
+  'CD',
+  'ETF',
+  'Life insurance',
+  'Managed account',
+  'Money market',
+  'Mutual fund',
+  'REIT',
+  'Other',
+]
+
+/**
+ * What the check payable boxes have learned: fund types typed in beyond the
+ * starting list, and every "make check payable to" wording used, filed under
+ * the fund it was used for ('' when no fund was chosen). Grows as documents
+ * are filled in, and outlives the documents themselves.
+ */
+export type ClosingLists = { fundTypes: string[]; payees: Record<string, string[]> }
+export const EMPTY_CLOSING_LISTS: ClosingLists = { fundTypes: [], payees: {} }
+
+/** Adds a fund type and/or a payee wording to what's remembered; returns the same object when nothing is new. */
+export function learnPayee(lists: ClosingLists, fundType: string, payee: string): ClosingLists {
+  const fund = fundType.trim()
+  const name = payee.trim()
+  let next = lists
+  if (fund && !FUND_TYPES.includes(fund) && !lists.fundTypes.includes(fund)) next = { ...next, fundTypes: [...next.fundTypes, fund] }
+  if (name && !(next.payees[fund] ?? []).includes(name)) next = { ...next, payees: { ...next.payees, [fund]: [...(next.payees[fund] ?? []), name] } }
+  return next
+}
+
+/** Remembered payees for a fund first, then everything else remembered. */
+export function payeesFor(lists: ClosingLists, fundType: string): string[] {
+  const fund = fundType.trim()
+  const own = lists.payees[fund] ?? []
+  const rest = Object.entries(lists.payees).filter(([k]) => k !== fund).flatMap(([, v]) => v)
+  return [...new Set([...own, ...rest])]
+}
+
+export function normalizeClosingLists(saved: unknown): ClosingLists {
+  if (typeof saved !== 'object' || saved === null) return EMPTY_CLOSING_LISTS
+  const v = saved as Record<string, unknown>
+  const strings = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : [])
+  const payees: Record<string, string[]> = {}
+  if (typeof v.payees === 'object' && v.payees !== null) for (const [k, list] of Object.entries(v.payees)) payees[k] = strings(list)
+  return { fundTypes: strings(v.fundTypes), payees }
+}
 
 export const ITEM_OWNERS = ['Client', 'RWG', 'Current custodian / carrier', 'Receiving custodian / carrier']
 
@@ -250,6 +304,7 @@ export function blankClosingDoc(): ClosingDoc {
     firstDistributionDate: '',
     distributionBasis: '',
     otherItems: [blankOtherItem()],
+    fundType: '',
     payableTo: '',
     payableMemo: '',
     deliveryMethod: '',
@@ -328,7 +383,10 @@ export function abaStatus(raw: string): 'empty' | 'incomplete' | 'valid' | 'inva
 
 /** Fills in any field a document saved by an older version of the app doesn't have. */
 export function normalizeClosingDoc(saved: ClosingDoc): ClosingDoc {
-  return { ...blankClosingDoc(), ...saved }
+  const doc = { ...blankClosingDoc(), ...saved }
+  // Renamed choice: carry documents saved under the old wording over to the new one.
+  if (doc.deliveryMethod === 'Hand to RWG at the meeting') doc.deliveryMethod = 'Personal check received at meeting'
+  return doc
 }
 
 export function isClosingDoc(value: unknown): value is ClosingDoc {

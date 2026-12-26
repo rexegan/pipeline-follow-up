@@ -1,8 +1,8 @@
 import type { Prospect, Settings, StageDef } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
 import { formatPhone } from './phone'
-import type { ClosingDoc } from '../features/closing/closingTypes'
-import { isClosingDoc, normalizeClosingDoc } from '../features/closing/closingTypes'
+import type { ClosingDoc, ClosingLists } from '../features/closing/closingTypes'
+import { EMPTY_CLOSING_LISTS, isClosingDoc, normalizeClosingDoc, normalizeClosingLists } from '../features/closing/closingTypes'
 
 /**
  * Every read and write is async so the localStorage implementation can be
@@ -17,6 +17,9 @@ export interface Repository {
   /** Closing documents. Bank account and routing numbers are never part of these. */
   loadClosingDocs(): Promise<ClosingDoc[]>
   saveClosingDocs(docs: ClosingDoc[]): Promise<void>
+  /** Fund types and check-payee wordings remembered from earlier closing documents. */
+  loadClosingLists(): Promise<ClosingLists>
+  saveClosingLists(lists: ClosingLists): Promise<void>
   /** Whether this browser has ever had data written to it — gates the
    *  one-time demo seed so deleting everything later doesn't bring it back. */
   hasSeeded(): Promise<boolean>
@@ -27,6 +30,7 @@ const PROSPECTS_KEY = 'pipeline-follow-up:prospects:v1'
 const SETTINGS_KEY = 'pipeline-follow-up:settings:v1'
 const SEEDED_KEY = 'pipeline-follow-up:seeded:v1'
 const CLOSING_DOCS_KEY = 'pipeline-follow-up:closing-docs:v1'
+const CLOSING_LISTS_KEY = 'pipeline-follow-up:closing-lists:v1'
 
 /**
  * Stage/source/account-type/custodian used to be fixed slug-coded enums
@@ -356,6 +360,17 @@ export const localRepository: Repository = {
   },
   async saveClosingDocs(docs) {
     write(CLOSING_DOCS_KEY, docs)
+  },
+  async loadClosingLists() {
+    try {
+      const raw = localStorage.getItem(CLOSING_LISTS_KEY)
+      return raw ? normalizeClosingLists(JSON.parse(raw)) : EMPTY_CLOSING_LISTS
+    } catch {
+      return EMPTY_CLOSING_LISTS
+    }
+  },
+  async saveClosingLists(lists) {
+    write(CLOSING_LISTS_KEY, lists)
   },
   async hasSeeded() {
     try {

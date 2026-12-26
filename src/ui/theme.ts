@@ -118,7 +118,7 @@ export const styles = `
     .closing-view, .closing-root { display: block !important; min-height: 0 !important; }
     .closing-root { padding: 0 !important; }
     .closing-paper {
-      page: closing; zoom: 0.84; border: none !important; box-shadow: none !important;
+      page: closing; zoom: 0.8; border: none !important; box-shadow: none !important;
       border-radius: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important;
     }
     .closing-page + .closing-page { break-before: page; }

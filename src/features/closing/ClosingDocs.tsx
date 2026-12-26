@@ -3,13 +3,14 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { EditableListKey, Prospect, Settings } from '../../types'
 import { BORDER, CARD, DANGER, FG, MUTED, MUTED_BG, NO_PASSWORD_MANAGER, PRIMARY, SANS, SUCCESS, WARN } from '../../ui/theme'
 import { ActionBtn, BOX_INPUT, BoxMoney, BoxSelect, BoxText, Chip, FieldRow, FieldShell, MultiSelectBox, TypeaheadSelect } from '../../ui/primitives'
-import type { ClosingDoc, ClosingSensitive } from './closingTypes'
+import type { ClosingDoc, ClosingLists, ClosingSensitive } from './closingTypes'
 import {
   ADVISOR,
   CALL_NEEDED_OPTIONS,
   DELIVERY_METHODS,
   DISTRIBUTION_BASIS_OPTIONS,
   EXPECT_TO_RECEIVE,
+  FUND_TYPES,
   FLOW_OF_FUNDS,
   ITEM_OWNERS,
   LOCAL_BANKS,
@@ -23,6 +24,7 @@ import {
   blankStep,
   displayName,
   outstandingCount,
+  payeesFor,
   totalInitials,
   totalSignatures,
 } from './closingTypes'
@@ -234,7 +236,11 @@ export function ClosingDocs({
   onDuplicate,
   onDelete,
   onAddListValue,
+  lists,
+  onRememberPayee,
 }: {
+  lists: ClosingLists
+  onRememberPayee: (fundType: string, payee: string) => void
   docs: ClosingDoc[]
   selectedId: string | null
   settings: Settings
@@ -277,6 +283,8 @@ export function ClosingDocs({
           onDuplicate={() => onDuplicate(doc.id)}
           onDelete={() => onDelete(doc.id)}
           onAddListValue={onAddListValue}
+          lists={lists}
+          onRememberPayee={onRememberPayee}
         />
       )}
     </div>
@@ -293,7 +301,11 @@ function Editor({
   onDuplicate,
   onDelete,
   onAddListValue,
+  lists,
+  onRememberPayee,
 }: {
+  lists: ClosingLists
+  onRememberPayee: (fundType: string, payee: string) => void
   doc: ClosingDoc
   settings: Settings
   prospects: Prospect[]
@@ -312,7 +324,7 @@ function Editor({
   const aba = abaStatus(sensitive.abaRouting)
 
   // A team member typed for the first time joins the Settings list, as in Pipeline.
-  const teamCommit = (key: 'payeeVerifiedBy' | 'responsible') => (v: string) => {
+  const teamCommit = (key: 'responsible') => (v: string) => {
     onPatch({ [key]: v })
     onAddListValue('teamMembers', v)
   }
@@ -325,9 +337,13 @@ function Editor({
     onPatch({ steps: doc.steps.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
 
   const owners = opts([...ITEM_OWNERS, ...settings.teamMembers])
-  const payeeSuggestions = opts(
-    doc.finalCustodian ? [doc.client ? `${doc.finalCustodian} FBO ${doc.client}` : '', doc.finalCustodian] : [],
-  )
+  // Payees already used for this kind of fund come first, then every other
+  // remembered payee, then wording built from the receiving custodian.
+  const payeeSuggestions = opts([
+    ...payeesFor(lists, doc.fundType),
+    ...(doc.finalCustodian ? [doc.client ? `${doc.finalCustodian} FBO ${doc.client}` : '', doc.finalCustodian] : []),
+  ])
+  const fundTypes = opts([...FUND_TYPES.filter((f) => f !== 'Other'), ...lists.fundTypes].sort((a, b) => a.localeCompare(b)).concat('Other'))
   const letterFrom = opts([doc.currentCustodian, doc.finalCustodian, doc.submittedTo, ...settings.custodiansMovingTo])
 
   const signerGrid: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0,1.3fr) 140px 78px 78px minmax(0,1.7fr) 24px', gap: 6, alignItems: 'center' }
@@ -436,12 +452,6 @@ function Editor({
             {aba === 'incomplete' && 'A routing number has 9 digits. '}
             <span style={{ color: MUTED }}>Account and routing numbers print on the page but are never saved; they clear when the app is reloaded.</span>
           </p>
-          <FieldRow>
-            <BoxMoney label="Monthly income needed" width={170} value={doc.monthlyIncomeNeeded} onCommit={(v) => onPatch({ monthlyIncomeNeeded: v })} />
-            <BoxMoney label="Expected / scheduled" width={170} value={doc.monthlyIncomeScheduled} onCommit={(v) => onPatch({ monthlyIncomeScheduled: v })} />
-            <BoxText label="First distribution date" type="date" width={170} value={doc.firstDistributionDate} onCommit={(v) => onPatch({ firstDistributionDate: v })} />
-            <BoxSelect label="Gross / net" width={120} value={doc.distributionBasis} options={DISTRIBUTION_BASIS_OPTIONS} onCommit={(v) => onPatch({ distributionBasis: v })} />
-          </FieldRow>
           <div style={{ ...itemGrid, margin: '10px 0 4px' }}>
             <span style={COL_HEAD}>Other items</span>
             <span style={COL_HEAD}>Owner</span>
@@ -459,15 +469,39 @@ function Editor({
           <AddRow label="Add an item" onClick={() => onPatch({ otherItems: [...doc.otherItems, blankOtherItem()] })} />
         </Section>
 
-        <Section n={3} title="Check payable instructions — verify before submission">
+        <Section n={3} title="Income">
+          <FieldRow last>
+            <BoxMoney label="Monthly income needed" width={170} value={doc.monthlyIncomeNeeded} onCommit={(v) => onPatch({ monthlyIncomeNeeded: v })} />
+            <BoxMoney label="Expected / scheduled" width={170} value={doc.monthlyIncomeScheduled} onCommit={(v) => onPatch({ monthlyIncomeScheduled: v })} />
+            <BoxText label="First distribution date" type="date" width={170} value={doc.firstDistributionDate} onCommit={(v) => onPatch({ firstDistributionDate: v })} />
+            <BoxSelect label="Gross / net" width={120} value={doc.distributionBasis} options={DISTRIBUTION_BASIS_OPTIONS} onCommit={(v) => onPatch({ distributionBasis: v })} />
+          </FieldRow>
+        </Section>
+
+        <Section n={4} title="Check payable instructions — verify before submission">
           <FieldRow>
+            <TypeaheadSelect
+              label="Fund"
+              width={220}
+              value={doc.fundType}
+              options={fundTypes}
+              placeholder="Choose the kind of fund…"
+              onCommit={(v) => {
+                onPatch({ fundType: v })
+                // A payee already typed gets filed under the fund once it is chosen.
+                onRememberPayee(v, doc.payableTo)
+              }}
+            />
             <TypeaheadSelect
               label="Make check payable to (exact legal wording)"
               grow
               value={doc.payableTo}
               options={payeeSuggestions}
-              placeholder="Type the exact legal wording…"
-              onCommit={(v) => onPatch({ payableTo: v })}
+              placeholder="Type the exact legal wording, or choose one used before…"
+              onCommit={(v) => {
+                onPatch({ payableTo: v })
+                onRememberPayee(doc.fundType, v)
+              }}
             />
           </FieldRow>
           <FieldRow>
@@ -481,7 +515,7 @@ function Editor({
             <div style={{ flex: '1 1 260px' }}>
               <Check label="Payee and delivery instructions verified" checked={doc.payeeVerified} onChange={(v) => onPatch({ payeeVerified: v })} />
             </div>
-            <TypeaheadSelect label="Verified by" width={250} value={doc.payeeVerifiedBy} options={team} onCommit={teamCommit('payeeVerifiedBy')} />
+            <TypeaheadSelect label="Verified by" width={250} value={doc.payeeVerifiedBy} options={opts(PREPARED_BY)} onCommit={(v) => onPatch({ payeeVerifiedBy: v })} />
           </FieldRow>
         </Section>
         <PageFooter page={1} />
@@ -500,7 +534,7 @@ function Editor({
           </span>
         </div>
 
-        <Section n={4} title="Where the documents and funds will go">
+        <Section n={5} title="Where the documents and funds will go">
           <FieldRow>
             <TypeaheadSelect label="Documents submitted to" grow value={doc.submittedTo} options={opts(SUBMITTED_TO)} onCommit={(v) => onPatch({ submittedTo: v })} />
             <BoxSelect
@@ -551,7 +585,7 @@ function Editor({
           </FieldRow>
         </Section>
 
-        <Section n={5} title="Anticipated steps before funds are received in good order" hint="Review the applicable steps with the client. Edit or mark N/A as needed.">
+        <Section n={6} title="Anticipated steps before funds are received in good order" hint="Review the applicable steps with the client. Edit or mark N/A as needed.">
           <div style={{ ...stepGrid, marginBottom: 4 }}>
             <span style={COL_HEAD}>Step</span>
             <span style={COL_HEAD}>Action / expected sequence</span>
@@ -581,7 +615,7 @@ function Editor({
           <AddRow label="Add a step" onClick={() => onPatch({ steps: [...doc.steps, blankStep()] })} />
         </Section>
 
-        <Section n={6} title="What you may receive in the mail or electronically">
+        <Section n={7} title="What you may receive in the mail or electronically">
           <FieldRow>
             <div style={{ flex: '1 1 300px', display: 'flex' }}>
               <MultiSelectBox
@@ -603,7 +637,7 @@ function Editor({
           </Note>
         </Section>
 
-        <Section n={7} title="Follow-up and completion">
+        <Section n={8} title="Follow-up and completion">
           <FieldRow>
             <BoxText label="Next RWG update / contact date" type="date" width={220} value={doc.nextContactDate} onCommit={(v) => onPatch({ nextContactDate: v })} />
             <TypeaheadSelect label="Responsible team member" grow value={doc.responsible} options={team} onCommit={teamCommit('responsible')} />
