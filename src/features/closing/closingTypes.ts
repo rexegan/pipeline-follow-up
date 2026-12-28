@@ -17,6 +17,9 @@ export type ClosingSigner = {
   instructions: string
 }
 
+/** One line of expected income: where it comes from and how much a month. */
+export type ClosingIncomeSource = { id: string; source: string; amount: number | null }
+
 export type ClosingOtherItem = { id: string; item: string; owner: string; due: string }
 
 export type ClosingStep = { id: string; action: string; targetDate: string; owner: string; na: boolean }
@@ -41,7 +44,10 @@ export type ClosingDoc = {
   needAbaRouting: boolean
   bankName: string
   monthlyIncomeNeeded: number | null
+  /** Superseded by `incomeSources`; a figure saved here by an older version is moved there on load. */
   monthlyIncomeScheduled: number | null
+  /** Expected / scheduled monthly income, one line per source. */
+  incomeSources: ClosingIncomeSource[]
   firstDistributionDate: string
   distributionBasis: DistributionBasis
   otherItems: ClosingOtherItem[]
@@ -219,6 +225,31 @@ export const PREPARED_BY = ['Gary', 'Rex', 'Jennifer', 'Gary and Rex', 'Gary and
 /** The Advisor box offers exactly one name, and new documents start with it. */
 export const ADVISOR = 'Rex Russell'
 
+/** Where monthly income comes from — the Income section's Source drop-down. A new one typed in is remembered. */
+export const INCOME_SOURCES = [
+  'Social Security',
+  'Social Security (spouse)',
+  'RMDs',
+  'Pension',
+  'Annuity income',
+  'IRA / retirement account withdrawals',
+  'Investment account withdrawals',
+  'Interest income',
+  'Dividend income',
+  'Salary',
+  'Wages',
+  'Self-employment income',
+  'Part-time work',
+  'Rental income',
+  'Royalties (oil, gas, mineral)',
+  'Trust distributions',
+  'VA / disability benefits',
+  'Alimony / support',
+  'Other',
+]
+
+export const totalScheduledIncome = (d: ClosingDoc) => d.incomeSources.reduce((s, x) => s + (x.amount ?? 0), 0)
+
 /** The Fund drop-down's starting choices; a new one typed in is remembered. */
 export const FUND_TYPES = [
   'Alternative investment',
@@ -240,8 +271,8 @@ export const FUND_TYPES = [
  * the fund it was used for ('' when no fund was chosen). Grows as documents
  * are filled in, and outlives the documents themselves.
  */
-export type ClosingLists = { fundTypes: string[]; payees: Record<string, string[]> }
-export const EMPTY_CLOSING_LISTS: ClosingLists = { fundTypes: [], payees: {} }
+export type ClosingLists = { fundTypes: string[]; payees: Record<string, string[]>; incomeSources: string[] }
+export const EMPTY_CLOSING_LISTS: ClosingLists = { fundTypes: [], payees: {}, incomeSources: [] }
 
 /** Adds a fund type and/or a payee wording to what's remembered; returns the same object when nothing is new. */
 export function learnPayee(lists: ClosingLists, fundType: string, payee: string): ClosingLists {
@@ -251,6 +282,13 @@ export function learnPayee(lists: ClosingLists, fundType: string, payee: string)
   if (fund && !FUND_TYPES.includes(fund) && !lists.fundTypes.includes(fund)) next = { ...next, fundTypes: [...next.fundTypes, fund] }
   if (name && !(next.payees[fund] ?? []).includes(name)) next = { ...next, payees: { ...next.payees, [fund]: [...(next.payees[fund] ?? []), name] } }
   return next
+}
+
+/** Adds a typed-in income source to what's remembered; returns the same object when it isn't new. */
+export function learnIncomeSource(lists: ClosingLists, source: string): ClosingLists {
+  const name = source.trim()
+  if (!name || INCOME_SOURCES.includes(name) || lists.incomeSources.includes(name)) return lists
+  return { ...lists, incomeSources: [...lists.incomeSources, name] }
 }
 
 /** Remembered payees for a fund first, then everything else remembered. */
@@ -267,7 +305,7 @@ export function normalizeClosingLists(saved: unknown): ClosingLists {
   const strings = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : [])
   const payees: Record<string, string[]> = {}
   if (typeof v.payees === 'object' && v.payees !== null) for (const [k, list] of Object.entries(v.payees)) payees[k] = strings(list)
-  return { fundTypes: strings(v.fundTypes), payees }
+  return { fundTypes: strings(v.fundTypes), payees, incomeSources: strings(v.incomeSources) }
 }
 
 export const ITEM_OWNERS = ['Client', 'RWG', 'Current custodian / carrier', 'Receiving custodian / carrier']
@@ -281,6 +319,7 @@ const DEFAULT_STEPS = [
 ]
 
 export const blankSigner = (): ClosingSigner => ({ id: uid(), name: '', role: '', signatures: null, initials: null, instructions: '' })
+export const blankIncomeSource = (): ClosingIncomeSource => ({ id: uid(), source: '', amount: null })
 export const blankOtherItem = (): ClosingOtherItem => ({ id: uid(), item: '', owner: '', due: '' })
 export const blankStep = (action = ''): ClosingStep => ({ id: uid(), action, targetDate: '', owner: '', na: false })
 
@@ -301,6 +340,7 @@ export function blankClosingDoc(): ClosingDoc {
     bankName: '',
     monthlyIncomeNeeded: null,
     monthlyIncomeScheduled: null,
+    incomeSources: [blankIncomeSource()],
     firstDistributionDate: '',
     distributionBasis: '',
     otherItems: [blankOtherItem()],
@@ -384,6 +424,11 @@ export function abaStatus(raw: string): 'empty' | 'incomplete' | 'valid' | 'inva
 /** Fills in any field a document saved by an older version of the app doesn't have. */
 export function normalizeClosingDoc(saved: ClosingDoc): ClosingDoc {
   const doc = { ...blankClosingDoc(), ...saved }
+  // The single "expected / scheduled" figure became a list of sources.
+  if (!Array.isArray(saved.incomeSources)) {
+    doc.incomeSources = [{ ...blankIncomeSource(), amount: saved.monthlyIncomeScheduled ?? null }]
+    doc.monthlyIncomeScheduled = null
+  }
   // Renamed choice: carry documents saved under the old wording over to the new one.
   if (doc.deliveryMethod === 'Hand to RWG at the meeting') doc.deliveryMethod = 'Personal check received at meeting'
   return doc

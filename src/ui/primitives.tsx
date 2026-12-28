@@ -673,7 +673,9 @@ export function BoxMoney({
   width,
   hideLabel,
   centerLabel,
+  bare,
 }: {
+  bare?: boolean
   label: string
   value: number | null
   onCommit: (value: number | null) => void
@@ -685,7 +687,7 @@ export function BoxMoney({
   const [draft, setDraft] = useState('')
 
   return (
-    <FieldShell label={label} width={width} hideLabel={hideLabel} centerLabel={centerLabel}>
+    <FieldShell label={label} width={width} hideLabel={hideLabel} centerLabel={centerLabel} bare={bare}>
       <input
         aria-label={label}
         value={focused ? draft : value === null ? '' : fmtMoney(value)}

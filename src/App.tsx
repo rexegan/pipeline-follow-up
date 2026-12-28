@@ -13,7 +13,7 @@ import { ArchiveVault } from './features/pipeline/ArchiveVault'
 import { fmtMoney, uid } from './lib/dates'
 import { ClosingDocList, ClosingDocs } from './features/closing/ClosingDocs'
 import type { ClosingDoc, ClosingLists } from './features/closing/closingTypes'
-import { EMPTY_CLOSING_LISTS, blankClosingDoc, closingDocFromProspect, learnPayee } from './features/closing/closingTypes'
+import { EMPTY_CLOSING_LISTS, blankClosingDoc, closingDocFromProspect, learnIncomeSource, learnPayee } from './features/closing/closingTypes'
 
 type View = 'pipeline' | 'closing'
 
@@ -156,6 +156,13 @@ export default function App() {
     void localRepository.saveClosingLists(next)
   }
 
+  function rememberIncomeSource(source: string) {
+    const next = learnIncomeSource(closingLists, source)
+    if (next === closingLists) return
+    setClosingLists(next)
+    void localRepository.saveClosingLists(next)
+  }
+
   const patchClosingDoc = (id: string, patch: Partial<ClosingDoc>) =>
     setClosingDocs((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: new Date().toISOString() } : d)))
 
@@ -189,6 +196,7 @@ export default function App() {
       updatedAt: fresh.updatedAt,
       signers: d.signers.map((s) => ({ ...s, id: uid() })),
       otherItems: d.otherItems.map((i) => ({ ...i, id: uid() })),
+      incomeSources: d.incomeSources.map((i) => ({ ...i, id: uid() })),
       steps: d.steps.map((s) => ({ ...s, id: uid() })),
     })
   }
@@ -487,6 +495,7 @@ export default function App() {
           onDelete={deleteClosingDoc}
           lists={closingLists}
           onRememberPayee={rememberPayee}
+          onRememberIncomeSource={rememberIncomeSource}
           onAddListValue={addToSettingsList}
         />
       )}

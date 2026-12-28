@@ -118,11 +118,11 @@ export const styles = `
     .closing-view, .closing-root { display: block !important; min-height: 0 !important; }
     .closing-root { padding: 0 !important; }
     .closing-paper {
-      page: closing; zoom: 0.8; border: none !important; box-shadow: none !important;
+      page: closing; zoom: 0.78; border: none !important; box-shadow: none !important;
       border-radius: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important;
     }
     .closing-page + .closing-page { break-before: page; }
-    .closing-section { break-inside: avoid; }
+    .closing-section { break-inside: avoid; margin-top: 14px !important; }
     .closing-band { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .closing-paper .box-input::placeholder { color: transparent; }
     .closing-paper input[type="date"][value=""] { color: transparent; }

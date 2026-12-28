@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { EditableListKey, Prospect, Settings } from '../../types'
+import { fmtMoney } from '../../lib/dates'
 import { BORDER, CARD, DANGER, FG, MUTED, MUTED_BG, NO_PASSWORD_MANAGER, PRIMARY, SANS, SUCCESS, WARN } from '../../ui/theme'
 import { ActionBtn, BOX_INPUT, BoxMoney, BoxSelect, BoxText, Chip, FieldRow, FieldShell, MultiSelectBox, TypeaheadSelect } from '../../ui/primitives'
 import type { ClosingDoc, ClosingLists, ClosingSensitive } from './closingTypes'
@@ -11,6 +12,7 @@ import {
   DISTRIBUTION_BASIS_OPTIONS,
   EXPECT_TO_RECEIVE,
   FUND_TYPES,
+  INCOME_SOURCES,
   FLOW_OF_FUNDS,
   ITEM_OWNERS,
   LOCAL_BANKS,
@@ -19,6 +21,7 @@ import {
   SUBMITTED_TO,
   TIMEFRAMES,
   abaStatus,
+  blankIncomeSource,
   blankOtherItem,
   blankSigner,
   blankStep,
@@ -26,6 +29,7 @@ import {
   outstandingCount,
   payeesFor,
   totalInitials,
+  totalScheduledIncome,
   totalSignatures,
 } from './closingTypes'
 
@@ -238,7 +242,9 @@ export function ClosingDocs({
   onAddListValue,
   lists,
   onRememberPayee,
+  onRememberIncomeSource,
 }: {
+  onRememberIncomeSource: (source: string) => void
   lists: ClosingLists
   onRememberPayee: (fundType: string, payee: string) => void
   docs: ClosingDoc[]
@@ -285,6 +291,7 @@ export function ClosingDocs({
           onAddListValue={onAddListValue}
           lists={lists}
           onRememberPayee={onRememberPayee}
+          onRememberIncomeSource={onRememberIncomeSource}
         />
       )}
     </div>
@@ -303,7 +310,9 @@ function Editor({
   onAddListValue,
   lists,
   onRememberPayee,
+  onRememberIncomeSource,
 }: {
+  onRememberIncomeSource: (source: string) => void
   lists: ClosingLists
   onRememberPayee: (fundType: string, payee: string) => void
   doc: ClosingDoc
@@ -333,6 +342,12 @@ function Editor({
     onPatch({ signers: doc.signers.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
   const patchItem = (id: string, patch: Partial<ClosingDoc['otherItems'][number]>) =>
     onPatch({ otherItems: doc.otherItems.map((i) => (i.id === id ? { ...i, ...patch } : i)) })
+  const patchIncome = (id: string, patch: Partial<ClosingDoc['incomeSources'][number]>) =>
+    onPatch({ incomeSources: doc.incomeSources.map((x) => (x.id === id ? { ...x, ...patch } : x)) })
+  const incomeSources = opts([...INCOME_SOURCES.filter((x) => x !== 'Other'), ...lists.incomeSources, 'Other'])
+  const scheduled = totalScheduledIncome(doc)
+  const incomeGap = doc.monthlyIncomeNeeded === null ? null : scheduled - doc.monthlyIncomeNeeded
+  const incomeGrid: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 190px 24px', gap: 6, alignItems: 'center' }
   const patchStep = (id: string, patch: Partial<ClosingDoc['steps'][number]>) =>
     onPatch({ steps: doc.steps.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
 
@@ -470,12 +485,46 @@ function Editor({
         </Section>
 
         <Section n={3} title="Income">
-          <FieldRow last>
-            <BoxMoney label="Monthly income needed" width={170} value={doc.monthlyIncomeNeeded} onCommit={(v) => onPatch({ monthlyIncomeNeeded: v })} />
-            <BoxMoney label="Expected / scheduled" width={170} value={doc.monthlyIncomeScheduled} onCommit={(v) => onPatch({ monthlyIncomeScheduled: v })} />
+          <FieldRow>
+            <BoxMoney label="Monthly income needs" width={190} value={doc.monthlyIncomeNeeded} onCommit={(v) => onPatch({ monthlyIncomeNeeded: v })} />
+            <BoxSelect label="Gross / net" width={130} value={doc.distributionBasis} options={DISTRIBUTION_BASIS_OPTIONS} onCommit={(v) => onPatch({ distributionBasis: v })} />
             <BoxText label="First distribution date" type="date" width={170} value={doc.firstDistributionDate} onCommit={(v) => onPatch({ firstDistributionDate: v })} />
-            <BoxSelect label="Gross / net" width={120} value={doc.distributionBasis} options={DISTRIBUTION_BASIS_OPTIONS} onCommit={(v) => onPatch({ distributionBasis: v })} />
           </FieldRow>
+          <div style={{ ...incomeGrid, margin: '10px 0 4px' }}>
+            <span style={COL_HEAD}>Source</span>
+            <span style={{ ...COL_HEAD, textAlign: 'right' }}>Expected / scheduled $</span>
+            <span />
+          </div>
+          {doc.incomeSources.map((x, i) => (
+            <div key={x.id} style={{ ...incomeGrid, marginBottom: 6 }}>
+              <TypeaheadSelect
+                bare
+                label={`Income source ${i + 1}`}
+                value={x.source}
+                options={incomeSources}
+                placeholder="Choose a source…"
+                onCommit={(v) => {
+                  patchIncome(x.id, { source: v })
+                  onRememberIncomeSource(v)
+                }}
+              />
+              <BoxMoney bare label={`Expected or scheduled amount, source ${i + 1}`} value={x.amount} onCommit={(v) => patchIncome(x.id, { amount: v })} />
+              <RemoveBtn label={`Remove income source ${i + 1}`} onClick={() => onPatch({ incomeSources: doc.incomeSources.filter((y) => y.id !== x.id) })} />
+            </div>
+          ))}
+          <div style={{ ...incomeGrid, fontSize: 13, fontWeight: 700, color: NAVY, borderTop: `1px solid ${BORDER}`, paddingTop: 7 }}>
+            <span style={{ textAlign: 'right', paddingRight: 8 }}>
+              {incomeGap !== null && (
+                <span style={{ fontWeight: 600, color: incomeGap < 0 ? DANGER : SUCCESS, marginRight: 18 }}>
+                  {incomeGap < 0 ? `Short of needs by ${fmtMoney(-incomeGap)}` : incomeGap === 0 ? 'Meets monthly needs' : `Over needs by ${fmtMoney(incomeGap)}`}
+                </span>
+              )}
+              <span style={{ letterSpacing: '0.05em' }}>TOTAL EXPECTED / SCHEDULED</span>
+            </span>
+            <span style={{ textAlign: 'right', paddingRight: 9, fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(scheduled)}</span>
+            <span />
+          </div>
+          <AddRow label="Add an income source" onClick={() => onPatch({ incomeSources: [...doc.incomeSources, blankIncomeSource()] })} />
         </Section>
 
         <Section n={4} title="Check payable instructions — verify before submission">
